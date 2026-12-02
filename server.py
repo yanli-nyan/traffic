@@ -282,26 +282,6 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"days": days, "ip": ip, "grid": grid})
             return
 
-        if u.path == "/api/daily":
-            gran = qs.get("gran", ["day"])[0]
-            if gran not in ("hour", "day"): gran = "day"
-            days = int(qs.get("days", ["30"])[0])
-            ip = qs.get("ip", [""])[0]
-            since = int(time.time()) - days * 86400
-            if ip:
-                rows = query_db("SELECT ts, up, down FROM traffic WHERE ts >= ? AND ip = ?", (since, ip))
-            else:
-                rows = query_db("SELECT ts, up, down FROM traffic WHERE ts >= ?", (since,))
-            agg = {}
-            for r in rows:
-                dt = datetime.fromtimestamp(r["ts"], TZ)
-                d = dt.strftime("%Y-%m-%d %H:00") if gran == "hour" else dt.strftime("%Y-%m-%d")
-                e = agg.setdefault(d, {"up": 0, "down": 0})
-                e["up"] += (r["up"] or 0)
-                e["down"] += (r["down"] or 0)
-            out = [{"date": k, "up": v["up"], "down": v["down"]} for k, v in sorted(agg.items())]
-            self._json({"days": days, "gran": gran, "ip": ip, "items": out})
-            return
         if u.path == "/api/rate":
             self._json({"rates": live_rate()})
             return

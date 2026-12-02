@@ -130,8 +130,8 @@ td.pct{text-align:right;white-space:nowrap}
   <tbody id="rows"></tbody>
 </table>
 
-<div class="trend"><div class="trow"><div class="hd">流量趋势 <span id="tr-hint"></span></div><div class="tlegend"><span><i style="background:var(--down)"></i>下载</span><span><i style="background:var(--up)"></i>上传</span></div></div><svg id="trend" viewBox="0 0 900 110" preserveAspectRatio="none" style="width:100%;height:110px;display:block"></svg></div>
-<div class="daily">  <div class="drow"><div class="hd">每日流量 <span id="dl-hint">过去 30 天</span></div>    <div class="tlegend"><span><i style="background:var(--down)"></i>下载</span>      <span><i style="background:var(--up)"></i>上传</span></div></div>  <div class="dbar" id="dbar"></div>  <div class="dlab"><span id="dl-from"></span><span id="dl-to"></span></div></div>
+<div class="trend"><div class="trow"><div class="hd">流量趋势 <span id="tr-hint"></span></div><div class="tlegend"><span><i style="background:var(--down)"></i>下载</span><span><i style="background:var(--up)"></i>上传</span></div></div><svg id="trend" viewBox="0 0 900 200" preserveAspectRatio="none" style="width:100%;height:200px;display:block"></svg></div>
+
 </div>
 <script>
 var hours=24, heatDays=30;
@@ -326,7 +326,7 @@ function drawTrend(){
   if(!el||!trendData||trendData.length<2){return;}
   var pts=trendData.slice();
   var n=pts.length;
-  var W=900,H=110,pL=40,pR=6,pT=8,pB=14;
+  var W=900,H=200,pL=40,pR=6,pT=8,pB=14;
   var cw=W-pL-pR,ch=H-pT-pB;
   var maxV=1;
   for(var i=0;i<n;i++){if(pts[i].down>maxV)maxV=pts[i].down;if(pts[i].up>maxV)maxV=pts[i].up;}
@@ -384,60 +384,7 @@ function drawTrend(){
 }
 
 
-async function loadDaily(){
-  var dbg=document.getElementById('dbar');
-  if(dbg)dbg.setAttribute('data-dbg','start');
-  try{
-    var gran = hours<=24 ? "hour" : "day";
-    var r=await fetch("/api/daily?days="+heatDays+"&gran="+gran);
-    var d=await r.json();
-    var it=d.items||[];
-    var el=document.getElementById("dbar");
-    if(!el)return;
-    if(!it.length){
-      el.innerHTML="<div style=\"color:#5c5c68;font-size:11px;padding:20px 0\">暂无数据</div>";
-      return;
-    }
-    var mx=1;
-    it.forEach(function(x){var t=(x.up||0)+(x.down||0);if(t>mx)mx=t;});
-    var cnt=it.length;
-    var colW = cnt<=7 ? 44 : (cnt<=15 ? 28 : 0);
-    var h="";
-    it.forEach(function(x){
-      var up=x.up||0,dn=x.down||0,t=up+dn;
-      var hp=t/mx*100;
-      var upHp=t?hp*(up/t):0;
-      var dnHp=t?hp*(dn/t):0;
-      h+="<div class=\"col\" data-date=\""+x.date+"\" data-up=\""+up+"\" data-down=\""+dn+"\" data-tot=\""+t+"\">";
-      h+="<div class=\"seg u\" style=\"height:"+(Math.max(2,upHp*0.58)).toFixed(1)+"px\"></div>";
-      h+="<div class=\"seg d\" style=\"height:"+(Math.max(2,dnHp*0.58)).toFixed(1)+"px\"></div>";
-      h+="</div>";
-    });
-    el.innerHTML=h;
-    el.setAttribute("data-cols",cnt);
-    var hh=document.getElementById("dl-hint");
-    var g = d.gran || "day";
-    if(hh)hh.textContent = g==="hour" ? ("过去 "+d.days+" 天 · 按小时") : ("过去 "+d.days+" 天 · 按天");
-    var f=document.getElementById("dl-from"),to=document.getElementById("dl-to");
-    var g2 = d.gran || "day";
-    var shortD = function(v){ return g2==="hour" ? v.slice(5,13) : v.slice(5); };
-    if(f)f.textContent=shortD(it[0].date);
-    if(to)to.textContent=shortD(it[it.length-1].date);
-    el.querySelectorAll(".col").forEach(function(c){
-      c.onmouseenter=function(e){
-        var dk=c.dataset.date;
-        var u=+c.dataset.up,dn=+c.dataset.down,t=+c.dataset.tot;
-        var hh="<div class=\"tt-hd\">"+dk+"</div>";
-        hh+=ttRow("下载",fmt(dn));
-        hh+=ttRow("上传",fmt(u));
-        hh+=ttRow("总计",fmt(t));
-        ttShow(hh,e.clientX,e.clientY);
-      };
-      c.onmousemove=function(e){if(TT&&TT.classList.contains("on"))ttShow(TT.innerHTML,e.clientX,e.clientY);};
-      c.onmouseleave=ttHide;
-    });
-  }catch(e){}
-}
+
 
 async function rate(){
   try{
@@ -464,11 +411,11 @@ document.querySelectorAll('.range button').forEach(function(b){
     b.classList.add('on');
     hours=parseInt(b.dataset.h);
     heatDays = hours<=24 ? 7 : (hours<=168 ? 30 : 90);
-    load(); loadDaily(); loadTrend();
+    load(); loadTrend();
   };
 });
 
-load(); rate(); loadDaily(); loadTrend();
+load(); rate(); loadTrend();
 setInterval(rate,5000);
 setInterval(load,60000);
 </script>
