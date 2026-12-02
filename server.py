@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit, parse_qs
 
 DB_PATH = "/mnt/data/traffic/traffic.db"
-HTML_PATH = "/opt/traffic/index.html"
+HTML_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
 TZ = timezone(timedelta(hours=8))
 
 # 设备名来源：优先从 AdGuard Home 配置同步，其次用本地映射
