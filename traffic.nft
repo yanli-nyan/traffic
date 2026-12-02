@@ -1,5 +1,5 @@
 #!/usr/sbin/nft -f
-# 设备流量统计表（开机自动恢复）
+# 设备流量统计：forward 统计各设备，output/input 用 jump+return 排除 sing-box
 
 table inet traffic
 delete table inet traffic
@@ -7,7 +7,6 @@ delete table inet traffic
 table inet traffic {
     chain forward {
         type filter hook forward priority -150; policy accept;
-
         ip saddr 192.168.1.1 counter comment "up:192.168.1.1"
         ip saddr 192.168.1.4 counter comment "up:192.168.1.4"
         ip saddr 192.168.1.51 counter comment "up:192.168.1.51"
@@ -18,7 +17,6 @@ table inet traffic {
         ip saddr 192.168.1.200 counter comment "up:192.168.1.200"
         ip saddr 192.168.1.205 counter comment "up:192.168.1.205"
         ip saddr 192.168.1.210 counter comment "up:192.168.1.210"
-
         ip daddr 192.168.1.1 counter comment "down:192.168.1.1"
         ip daddr 192.168.1.4 counter comment "down:192.168.1.4"
         ip daddr 192.168.1.51 counter comment "down:192.168.1.51"
@@ -33,11 +31,23 @@ table inet traffic {
 
     chain output {
         type filter hook output priority -150; policy accept;
-        oifname "eth0" counter comment "local:up"
+        oifname "eth0" jump out_chk
+    }
+
+    chain out_chk {
+        socket cgroupv2 level 2 "system.slice/sing-box.service" counter comment "sb:up"
+        socket cgroupv2 level 2 "system.slice/sing-box.service" return
+        counter comment "local:up"
     }
 
     chain input {
         type filter hook input priority -150; policy accept;
-        iifname "eth0" counter comment "local:down"
+        iifname "eth0" jump in_chk
+    }
+
+    chain in_chk {
+        socket cgroupv2 level 2 "system.slice/sing-box.service" counter comment "sb:down"
+        socket cgroupv2 level 2 "system.slice/sing-box.service" return
+        counter comment "local:down"
     }
 }

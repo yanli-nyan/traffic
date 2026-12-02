@@ -44,7 +44,7 @@ body{
 .donut::after{content:'';position:absolute;inset:29%;background:var(--card);border-radius:50%}
 .donut .lab{position:relative;z-index:2;text-align:center;line-height:1.1}
 .donut .lab b{font-size:12.5px;font-weight:600;display:block}
-.donut .lab i{font-size:9px;color:var(--dim2);font-style:normal}
+.donut .lab i{font-size:9px;color:#8a8a99;font-style:normal;letter-spacing:.3px}
 .lg{flex:1;min-width:0;font-size:11px;display:flex;flex-direction:column;gap:1px}
 .lg .it{display:flex;align-items:center;gap:6px;padding:1.5px 0}
 .lg .dt{width:6px;height:6px;border-radius:2px;flex:0 0 auto}
@@ -54,11 +54,14 @@ table{width:100%;border-collapse:collapse;font-size:12px;background:var(--card);
   border:1px solid var(--border);border-radius:8px;overflow:hidden;table-layout:fixed}
 thead th{background:var(--card2);text-align:left;color:var(--dim);font-weight:600;font-size:10.5px;
   padding:6px 10px;border-bottom:1px solid var(--border);white-space:nowrap}
-thead th.c-host{width:26%}
-thead th.c-down{width:17%;text-align:right}
-thead th.c-up{width:17%;text-align:right}
-thead th.c-total{width:17%;text-align:right}
-thead th.c-pct{width:23%;text-align:right}
+thead th.c-host{width:24%}
+thead th.c-down{width:15%;text-align:right}
+thead th.c-up{width:15%;text-align:right}
+thead th.c-total{width:15%;text-align:right}
+thead th.c-spark{width:11%}
+thead th.c-pct{width:17%;text-align:right}
+.spark{width:100%;height:20px;display:block}
+.spark path{fill:none;stroke-width:1.2;stroke-linejoin:round}
 tbody td{padding:5px 10px;border-bottom:1px solid #232329}
 tbody tr:nth-child(odd){background:var(--row)}
 tbody tr:nth-child(even){background:var(--rowalt)}
@@ -133,7 +136,7 @@ td.pct{text-align:right;white-space:nowrap}
 <table>
   <thead><tr>
     <th class="c-host">主机</th><th class="c-down">下载</th><th class="c-up">上传</th>
-    <th class="c-total">总计</th><th class="c-pct">占总流量</th>
+    <th class="c-total">总计</th><th class="c-spark">趋势</th><th class="c-pct">占总流量</th>
   </tr></thead>
   <tbody id="rows"></tbody>
 </table>
@@ -142,13 +145,24 @@ td.pct{text-align:right;white-space:nowrap}
 
 </div>
 <script>
-var hours=24, heatDays=30;
+var hours=24, heatDays=30, selIp=null, sparkData={};
 if(window.self!==window.top){document.body.classList.add('embedded');}
 
 /* 统一配色：按占比分配，最多 5 项 + 其他 */
-var PAL=['#38bdf8','#fb923c','#a78bfa','#34d399','#f472b6'];
+/* 设备固定配色：按设备名排序分配索引，保证同屏不撞色 */
+var DEV_PAL=['#a78bfa','#34d399','#f472b6','#fbbf24','#f87171','#818cf8','#22d3ee','#6ee7b7','#93c5fd','#d8b4fe','#fcd34d','#fda4af'];
 var PAL_OTHER='#4b5563';
-
+var _colorMap={};
+var _colorIdx=0;
+function colorOf(name){
+  if(!name)name="?";
+  if(_colorMap[name]===undefined){
+    _colorMap[name]=DEV_PAL[_colorIdx % DEV_PAL.length];
+    _colorIdx++;
+  }
+  return _colorMap[name];
+}
+function resetColors(){_colorMap={};_colorIdx=0;}
 function fmt(b){
   if(!b||b<0)return '0 B';
   if(b<1024)return b.toFixed(0)+' B';
@@ -175,12 +189,12 @@ function buildSlices(items,key){
   var top=arr.slice(0,4);          // 前 4 名单独显示
   var rest=arr.slice(4);
   var other=rest.reduce(function(a,b){return a+b.v;},0);
-  var slices=top.map(function(x,i){return {n:x.n,v:x.v,c:PAL[i],p:x.v/tot*100};});
+  var slices=top.map(function(x){return {n:x.n,v:x.v,c:colorOf(x.n),p:x.v/tot*100};});
   if(other>0)slices.push({n:'其他 ('+rest.length+')',v:other,c:PAL_OTHER,p:other/tot*100});
   return {slices:slices,total:tot};
 }
 
-function renderPie(donutId,lgId,xId,uId,items,key){
+function renderPie(donutId,lgId,xId,uId,items,key,noReset){
   var r=buildSlices(items,key);
   var el=document.getElementById(donutId);
   var xEl=document.getElementById(xId),uEl=document.getElementById(uId);
@@ -197,16 +211,61 @@ function renderPie(donutId,lgId,xId,uId,items,key){
   el.style.background='conic-gradient('+segs.join(',')+')';
   var su=splitUnit(fmt(r.total));
   xEl.textContent=su.num;uEl.textContent=su.unit;
-  document.getElementById(lgId).innerHTML=r.slices.map(function(s){
-    return '<div class="it">'
+  var dirName = (key==='down') ? '下载' : '上传';
+  document.getElementById(lgId).innerHTML=r.slices.map(function(s,i){
+    return '<div class="it" data-i="'+i+'">'
       +'<span class="dt" style="background:'+s.c+'"></span>'
       +'<span class="nm">'+s.n+'</span>'
       +'<span class="pc">'+s.p.toFixed(1)+'%</span></div>';
   }).join('');
 
+  /* 圆环本体悬停：按角度判定所在扇区 */
+  var dEl=document.getElementById(donutId);
+  if(dEl){
+    dEl.style.cursor="default";
+    dEl.onmousemove=function(ev){
+      var rc=dEl.getBoundingClientRect();
+      var cx=rc.left+rc.width/2, cy=rc.top+rc.height/2;
+      var dx=ev.clientX-cx, dy=ev.clientY-cy;
+      var dist=Math.sqrt(dx*dx+dy*dy);
+      var outer=rc.width/2, inner=outer*0.70;
+      if(dist<inner||dist>outer){ttHide();return;}
+      var ang=Math.atan2(dy,dx)*180/Math.PI;
+      ang=(ang+90+360)%360;
+      var acc=0, hit=null;
+      for(var i2=0;i2<r.slices.length;i2++){
+        var pct2=r.slices[i2].p;
+        if(ang>=acc && ang<acc+pct2*3.6){hit=r.slices[i2];break;}
+        acc+=pct2*3.6;
+      }
+      if(!hit){ttHide();return;}
+      var h="<div class=\"tt-hd\">"+hit.n+"</div>";
+      h+=ttRow(dirName,fmt(hit.v));
+      h+=ttRow("占比",hit.p.toFixed(1)+"%");
+      h+=ttRow(dirName+"总量",fmt(r.total));
+      ttShow(h,ev.clientX,ev.clientY);
+    };
+    dEl.onmouseleave=ttHide;
+  }
+  document.querySelectorAll('#'+lgId+' .it').forEach(function(el){
+    el.style.cursor='default';
+    el.onmouseenter=function(ev){
+      var sl=r.slices[+el.dataset.i];
+      if(!sl)return;
+      var h='<div class="tt-hd">'+sl.n+'</div>';
+      h+=ttRow(dirName,fmt(sl.v));
+      h+=ttRow('占比',sl.p.toFixed(1)+'%');
+      h+=ttRow(dirName+'总量',fmt(r.total));
+      ttShow(h,ev.clientX,ev.clientY);
+    };
+    el.onmousemove=function(ev){if(TT&&TT.classList.contains('on'))ttShow(TT.innerHTML,ev.clientX,ev.clientY);};
+    el.onmouseleave=ttHide;
+  });
+
 }
 /* 表格：占比 = 该设备 / 全部设备总量 */
 async function load(){
+  await loadSpark();
   var r=await fetch('/api/summary?hours='+hours);
   var d=await r.json();
   var dv=(d.devices||[]).filter(function(x){return ((x.up||0)+(x.down||0))>0;});
@@ -237,11 +296,12 @@ async function load(){
     var pct=totAll?(t/totAll*100):0;
     var w=Math.max(1.2,pct);
     return '<tr data-ip="'+x.ip+'">'
-      +'<td class="host">'+(x.name||'未知')+'<span class="sub">'+x.ip+'</span></td>'
+      +'<td class="host">'+(x.name||'未知')+'<span class="sub">'+(x.ip==='__local__'?'192.168.1.5':x.ip)+'</span></td>'
       +'<td class="dn">'+fmt(dn)+'</td>'
       +'<td class="up">'+fmt(up)+'</td>'
       +'<td class="tot">'+fmt(t)+'</td>'
-      +'<td class="pct"><span class="pbar"><i style="width:'+w+'%;background:'+PAL[0]+'"></i></span>'
+      +'<td class="sparkcell">'+sparkSVG(x.ip)+'</td>'
+      +'<td class="pct"><span class="pbar"><i style="width:'+w+'%;background:'+DEV_PAL[0]+'"></i></span>'
       +'<span class="pnum">'+pct.toFixed(1)+'%</span></td>'
       +'</tr>';
   }).join('');
@@ -253,7 +313,20 @@ async function load(){
     var pct=totAll?(t/totAll*100):0;
     rowStats[x.ip]={name:x.name||x.ip,ip:x.ip,up:x.up||0,down:x.down||0,pct:pct,avg:span?t/span:0,peak:0,peakAt:''};
   });
+  /* 行点击：切换趋势图为单设备 */
+  tb.querySelectorAll('tr[data-ip]').forEach(function(tr){
+    tr.style.cursor='pointer';
+    if(selIp===tr.dataset.ip)tr.style.background='#1d1a2b';
+    tr.onclick=function(){
+      selIp = (selIp===tr.dataset.ip) ? null : tr.dataset.ip;
+      load(); loadTrend();
+    };
+  });
+
   var items=dv.map(function(x){return {name:x.name||x.ip,ip:x.ip,up:x.up||0,down:x.down||0};});
+  /* 统一建立颜色映射：按总流量排序，两图共用 */
+  resetColors();
+  dv.forEach(function(x){colorOf(x.name||x.ip);});
   renderPie('d-down','lg-down','lx-down','lu-down',items,'down');
   renderPie('d-up','lg-up','lx-up','lu-up',items,'up');
 }
@@ -313,11 +386,20 @@ function ttBoundRows(){
 var trendData=[];
 async function loadTrend(){
   try{
-    var r=await fetch('/api/series?hours='+hours);
+    var q='/api/series?hours='+hours+(selIp?('&ip='+encodeURIComponent(selIp)):'');
+    var r=await fetch(q);
     var d=await r.json();
     trendData=d.points||[];
     var hh=document.getElementById('tr-hint');
-    if(hh)hh.textContent=hours<24?(hours+' 小时'):((hours/24)+' 天');
+    var base=hours<24?(hours+" 小时"):((hours/24)+" 天");
+    var nm=null;
+    if(selIp){
+      var row=document.querySelector('tr[data-ip="'+selIp+'"');
+      nm=selIp==="__local__"?"Phicomm-N1":selIp;
+      if(row){var cell=row.querySelector(".host");if(cell)nm=cell.textContent.replace(/[0-9.:]+$/,"").trim();}
+      base="单设备 · "+nm;
+    }
+    if(hh)hh.textContent=base;
     drawTrend();
   }catch(e){}
 }
@@ -374,7 +456,7 @@ function drawTrend(){
   for(var k=0;k<=4;k++){
     var yy=pT+ch*k/4;
     g+='<line x1="'+pL+'" y1="'+yy+'" x2="'+(W-pR)+'" y2="'+yy+'" stroke="#242430" stroke-width="1" stroke-dasharray="2 4"/>';
-    g+='<text x="'+(pL-7)+'" y="'+(yy+3.5)+'" fill="#54545f" font-size="9" text-anchor="end">'+fmtAxis(maxV*(1-k/4))+'</text>';
+    g+='<text x="'+(pL-7)+'" y="'+(yy+3.5)+'" fill="#7a7a88" font-size="9" text-anchor="end">'+fmtAxis(maxV*(1-k/4))+'</text>';
   }
   g+='<g class="tr-area"><path d="'+areaSmooth('down')+'" fill="url(#gd)"/></g>';
   g+='<g class="tr-area"><path d="'+areaSmooth('up')+'" fill="url(#gu)"/></g>';
@@ -390,7 +472,7 @@ g+='<g class="tr-cross" style="opacity:0">';
     var idx=Math.round((n-1)*x/3);
     var dt=new Date(pts[idx].ts*1000);
     var lb=hours<=24?(String(dt.getHours()).padStart(2,'0')+':'+String(dt.getMinutes()).padStart(2,'0')):((dt.getMonth()+1)+'/'+dt.getDate());
-    g+='<text x="'+px(idx)+'" y="'+(H-4)+'" fill="#54545f" font-size="9" text-anchor="middle">'+lb+'</text>';
+    g+='<text x="'+px(idx)+'" y="'+(H-4)+'" fill="#7a7a88" font-size="9" text-anchor="middle">'+lb+'</text>';
   }
   el.innerHTML=g;
   var cross=el.querySelector('.tr-cross');
@@ -425,6 +507,30 @@ g+='<g class="tr-cross" style="opacity:0">';
 
 
 
+
+async function loadSpark(){
+  try{
+    var r=await fetch("/api/sparklines?hours="+hours);
+    var d=await r.json();
+    sparkData=d.series||{};
+  }catch(e){ sparkData={}; }
+}
+
+function sparkSVG(ip){
+  var pts=sparkData[ip]||[];
+  if(pts.length<2)return "";
+  var W=100,H=20,pad=1;
+  var mv=1;
+  for(var i=0;i<pts.length;i++){if(pts[i][1]>mv)mv=pts[i][1];}
+  var d="";
+  for(var i=0;i<pts.length;i++){
+    var x=pad+(i/(pts.length-1))*(W-pad*2);
+    var y=H-pad-(pts[i][1]/mv)*(H-pad*2);
+    d+=(i?"L":"M")+x.toFixed(1)+" "+y.toFixed(1);
+  }
+  var col=colorOf(ip==="__local__"?"Phicomm-N1":ip);
+  return "<svg class=\"spark\" viewBox=\"0 0 "+W+" "+H+"\" preserveAspectRatio=\"none\"><path d=\""+d+"\" stroke=\""+col+"\"/></svg>";
+}
 
 async function rate(){
   try{

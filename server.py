@@ -94,7 +94,7 @@ def get_device_names() -> dict:
     except Exception:
         pass
 
-    names["__local__"] = "本机"
+    names["__local__"] = "Phicomm-N1"
 
     _adg_cache["ts"] = now
     _adg_cache["map"] = names
@@ -294,6 +294,24 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"days": days, "ip": ip, "grid": grid})
             return
 
+        if u.path == "/api/sparklines":
+            hours = int(qs.get("hours", ["24"])[0])
+            now = int(time.time())
+            since = now - hours * 3600
+            # 迷你曲线用固定 60 点，减少数据量
+            span = max(60, hours * 3600)
+            bucket = max(15, span // 60)
+            rows = query_db(
+                "SELECT ip, (ts / ?) * ? AS ts, SUM(up) AS up, SUM(down) AS down "
+                "FROM traffic WHERE ts >= ? GROUP BY ip, ts / ? ORDER BY ts",
+                (bucket, bucket, since, bucket),
+            )
+            out = {}
+            for r in rows:
+                out.setdefault(r["ip"], []).append(
+                    [r["ts"], (r["up"] or 0) + (r["down"] or 0)])
+            self._json({"hours": hours, "bucket": bucket, "series": out})
+            return
         if u.path == "/api/rate":
             self._json({"rates": live_rate()})
             return
