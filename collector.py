@@ -7,7 +7,7 @@ from datetime import datetime, timezone, timedelta
 DB_PATH = "/mnt/data/traffic/traffic.db"
 STATE_PATH = "/mnt/data/traffic/state.json"
 DEVICE_META = "/mnt/data/traffic/devices.json"
-RETENTION_DAYS = 90
+RETENTION_DAYS = 30
 TZ = timezone(timedelta(hours=8))
 
 LINE_RE = re.compile(r'ip (saddr|daddr) (\d+\.\d+\.\d+\.\d+) counter packets (\d+) bytes (\d+)')

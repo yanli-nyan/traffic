@@ -243,20 +243,32 @@ class Handler(BaseHTTPRequestHandler):
             now = int(time.time())
             since = now - hours * 3600
 
+            # 服务端降采样：按跨度选择时间桶大小
+            if hours <= 1:
+                bucket = 15
+            elif hours <= 6:
+                bucket = 60
+            elif hours <= 24:
+                bucket = 120
+            elif hours <= 168:
+                bucket = 900
+            else:
+                bucket = 3600
+
             if ip:
                 rows = query_db(
-                    "SELECT ts, up, down FROM traffic WHERE ts >= ? AND ip = ? ORDER BY ts",
-                    (since, ip),
+                    "SELECT (ts / ?) * ? AS ts, SUM(up) AS up, SUM(down) AS down "
+                    "FROM traffic WHERE ts >= ? AND ip = ? GROUP BY ts / ? ORDER BY ts",
+                    (bucket, bucket, since, ip, bucket),
                 )
             else:
                 rows = query_db(
-                    "SELECT ts, SUM(up) AS up, SUM(down) AS down "
-                    "FROM traffic WHERE ts >= ? GROUP BY ts ORDER BY ts",
-                    (since,),
+                    "SELECT (ts / ?) * ? AS ts, SUM(up) AS up, SUM(down) AS down "
+                    "FROM traffic WHERE ts >= ? GROUP BY ts / ? ORDER BY ts",
+                    (bucket, bucket, since, bucket),
                 )
-            self._json({"hours": hours, "ip": ip, "points": rows})
+            self._json({"hours": hours, "ip": ip, "bucket": bucket, "points": rows})
             return
-
         if u.path == "/api/heatmap":
             # 按小时聚合：过去 N 天，每天 24 小时
             days = int(qs.get("days", ["30"])[0])
