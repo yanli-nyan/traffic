@@ -2,3 +2,12 @@
 *.pre-*
 __pycache__/
 *.pyc
+
+# 数据与敏感文件（不入库）
+*.db
+*.db-shm
+*.db-wal
+adg_names.json
+state.json
+*.png
+*.jpg
