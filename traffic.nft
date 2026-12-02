@@ -1,0 +1,43 @@
+#!/usr/sbin/nft -f
+# 设备流量统计表（开机自动恢复）
+
+table inet traffic
+delete table inet traffic
+
+table inet traffic {
+    chain forward {
+        type filter hook forward priority -150; policy accept;
+
+        ip saddr 192.168.1.1 counter comment "up:192.168.1.1"
+        ip saddr 192.168.1.4 counter comment "up:192.168.1.4"
+        ip saddr 192.168.1.51 counter comment "up:192.168.1.51"
+        ip saddr 192.168.1.52 counter comment "up:192.168.1.52"
+        ip saddr 192.168.1.100 counter comment "up:192.168.1.100"
+        ip saddr 192.168.1.110 counter comment "up:192.168.1.110"
+        ip saddr 192.168.1.150 counter comment "up:192.168.1.150"
+        ip saddr 192.168.1.200 counter comment "up:192.168.1.200"
+        ip saddr 192.168.1.205 counter comment "up:192.168.1.205"
+        ip saddr 192.168.1.210 counter comment "up:192.168.1.210"
+
+        ip daddr 192.168.1.1 counter comment "down:192.168.1.1"
+        ip daddr 192.168.1.4 counter comment "down:192.168.1.4"
+        ip daddr 192.168.1.51 counter comment "down:192.168.1.51"
+        ip daddr 192.168.1.52 counter comment "down:192.168.1.52"
+        ip daddr 192.168.1.100 counter comment "down:192.168.1.100"
+        ip daddr 192.168.1.110 counter comment "down:192.168.1.110"
+        ip daddr 192.168.1.150 counter comment "down:192.168.1.150"
+        ip daddr 192.168.1.200 counter comment "down:192.168.1.200"
+        ip daddr 192.168.1.205 counter comment "down:192.168.1.205"
+        ip daddr 192.168.1.210 counter comment "down:192.168.1.210"
+    }
+
+    chain output {
+        type filter hook output priority -150; policy accept;
+        oifname "eth0" counter comment "local:up"
+    }
+
+    chain input {
+        type filter hook input priority -150; policy accept;
+        iifname "eth0" counter comment "local:down"
+    }
+}
