@@ -107,8 +107,9 @@ td.pct{text-align:right;white-space:nowrap}
 <div class="topbar">
   <h1><span class="ttl">设备流量</span><span id="updated"></span></h1>
   <div class="range">
+    <button data-r="today" class="on">今天</button><button data-r="week">本周</button>
     <button data-h="1">1h</button><button data-h="6">6h</button>
-    <button data-h="24" class="on">24h</button><button data-h="168">7d</button><button data-h="720">30d</button>
+    <button data-h="24">24h</button><button data-h="168">7d</button><button data-h="720">30d</button>
   </div>
 </div>
 
@@ -145,7 +146,7 @@ td.pct{text-align:right;white-space:nowrap}
 
 </div>
 <script>
-var hours=24, heatDays=30, selIp=null, sparkData={};
+var hours=24, heatDays=7, selIp=null, sparkData={}, rangeMode="today";
 if(window.self!==window.top){document.body.classList.add('embedded');}
 
 /* 统一配色：按占比分配，最多 5 项 + 其他 */
@@ -154,6 +155,11 @@ var DEV_PAL=['#a78bfa','#34d399','#f472b6','#fbbf24','#f87171','#818cf8','#22d3e
 var PAL_OTHER='#4b5563';
 var _colorMap={};
 var _colorIdx=0;
+/* 时间范围查询串 */
+function timeQuery(){
+  if(rangeMode){ return "range="+rangeMode; }
+  return "hours="+hours;
+}
 function colorOf(name){
   if(!name)name="?";
   if(_colorMap[name]===undefined){
@@ -266,7 +272,7 @@ function renderPie(donutId,lgId,xId,uId,items,key,noReset){
 /* 表格：占比 = 该设备 / 全部设备总量 */
 async function load(){
   await loadSpark();
-  var r=await fetch('/api/summary?hours='+hours);
+  var r=await fetch('/api/summary?'+timeQuery());
   var d=await r.json();
   var dv=(d.devices||[]).filter(function(x){return ((x.up||0)+(x.down||0))>0;});
   dv.sort(function(a,b){return (b.up+b.down)-(a.up+a.down);});
@@ -386,12 +392,15 @@ function ttBoundRows(){
 var trendData=[];
 async function loadTrend(){
   try{
-    var q='/api/series?hours='+hours+(selIp?('&ip='+encodeURIComponent(selIp)):'');
+    var q='/api/series?'+timeQuery()+(selIp?('&ip='+encodeURIComponent(selIp)):'');
     var r=await fetch(q);
     var d=await r.json();
     trendData=d.points||[];
     var hh=document.getElementById('tr-hint');
-    var base=hours<24?(hours+" 小时"):((hours/24)+" 天");
+    var base;
+    if(rangeMode==="today"){ base="今天"; }
+    else if(rangeMode==="week"){ base="本周"; }
+    else { base = hours<24?(hours+" 小时"):((hours/24)+" 天"); }
     var nm=null;
     if(selIp){
       var row=document.querySelector('tr[data-ip="'+selIp+'"');
@@ -510,7 +519,7 @@ g+='<g class="tr-cross" style="opacity:0">';
 
 async function loadSpark(){
   try{
-    var r=await fetch("/api/sparklines?hours="+hours);
+    var r=await fetch("/api/sparklines?"+timeQuery());
     var d=await r.json();
     sparkData=d.series||{};
   }catch(e){ sparkData={}; }
@@ -555,8 +564,13 @@ document.querySelectorAll('.range button').forEach(function(b){
   b.onclick=function(){
     document.querySelectorAll('.range button').forEach(function(x){x.classList.remove('on');});
     b.classList.add('on');
-    hours=parseInt(b.dataset.h);
-    heatDays = hours<=24 ? 7 : (hours<=168 ? 30 : 90);
+        if(b.dataset.r){
+      rangeMode = b.dataset.r;
+    } else {
+      rangeMode = null;
+      hours = parseInt(b.dataset.h);
+    }
+    heatDays = (rangeMode || hours<=24) ? 7 : (hours<=168 ? 30 : 90);
     load(); loadTrend();
   };
 });

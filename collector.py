@@ -71,6 +71,37 @@ def _local_ip() -> str:
         return ""
 
 
+
+# ---------- 校验 sing-box cgroup 绑定是否失效 ----------
+NFT_FILE = "/home/yanli/traffic/traffic.nft"
+
+
+def _cgroup_ok() -> bool:
+    """检查 sb:* 计数器是否还在增长（inode 变了就失效）。"""
+    out = ""
+    try:
+        out = subprocess.run(["nft","list","table","inet","traffic"],
+                             capture_output=True, text=True, timeout=10).stdout
+    except Exception:
+        return True
+    # 规则里如果出现纯数字 cgroup（inode 形式），说明需要重载
+    import re as _re
+    if _re.search(r"cgroupv2 level 2 \d+", out):
+        return False
+    return True
+
+
+def _reload_rules() -> bool:
+    """重新加载 nft 规则（inode 变化后自愈）。"""
+    try:
+        r = subprocess.run(["nft","-f",NFT_FILE], capture_output=True, text=True, timeout=15)
+        if r.returncode == 0:
+            print("[collector] 检测到 cgroup 失效，已自动重载 nft 规则")
+            return True
+        print("[collector] 重载失败:", r.stderr[:120])
+    except Exception as e:
+        print("[collector] 重载异常:", e)
+    return False
 def sync_nft_rules() -> int:
     existing = _existing_ips()
     online = _arp_ips()
@@ -145,6 +176,10 @@ def load_device_meta(conn) -> None:
 
 def main() -> None:
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+
+    # 自愈：cgroup 绑定失效则重载规则
+    if not _cgroup_ok():
+        _reload_rules()
 
     # P1: 先补充新设备规则
     try:

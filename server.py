@@ -106,6 +106,12 @@ def _today_start() -> int:
     return int(now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
 
 
+def _week_start() -> int:
+    """本周一 00:00 的时间戳。"""
+    now = datetime.now(TZ)
+    start = (now - timedelta(days=now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+    return int(start.timestamp())
+
 def _month_start() -> int:
     now = datetime.now(TZ)
     return int(now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).timestamp())
@@ -220,6 +226,8 @@ class Handler(BaseHTTPRequestHandler):
             hours = 0
             if rng == "today":
                 since = _today_start()
+            elif rng == "week":
+                since = _week_start()
             elif rng == "month":
                 since = _month_start()
             else:
@@ -238,10 +246,18 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if u.path == "/api/series":
-            hours = int(qs.get("hours", ["24"])[0])
+            rng = qs.get("range", [""])[0]
             ip = qs.get("ip", [""])[0]
             now = int(time.time())
-            since = now - hours * 3600
+            if rng == "today":
+                since = _today_start()
+                hours = max(1, (now - since) // 3600)
+            elif rng == "week":
+                since = _week_start()
+                hours = max(1, (now - since) // 3600)
+            else:
+                hours = int(qs.get("hours", ["24"])[0])
+                since = now - hours * 3600
 
             # 服务端降采样：按跨度选择时间桶大小
             if hours <= 1:
