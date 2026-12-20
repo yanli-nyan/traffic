@@ -16,6 +16,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit, parse_qs
 
 DB_PATH = "/mnt/data/traffic/traffic.db"
+_summary_cache = {}
+SUMMARY_TTL = 60
 HTML_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
 TZ = timezone(timedelta(hours=8))
 
@@ -234,6 +236,11 @@ class Handler(BaseHTTPRequestHandler):
                 hours = int(qs.get("hours", ["24"])[0])
                 since = int(time.time()) - hours * 3600
 
+            ck = "%s:%d" % (rng, hours)
+            hit = _summary_cache.get(ck)
+            if hit and time.time() - hit["ts"] < SUMMARY_TTL:
+                self._json(hit["data"])
+                return
             rows = query_db(
                 "SELECT ip, SUM(up) AS up, SUM(down) AS down "
                 "FROM traffic WHERE ts >= ? GROUP BY ip ORDER BY (SUM(up)+SUM(down)) DESC",
@@ -242,7 +249,9 @@ class Handler(BaseHTTPRequestHandler):
             names = get_device_names()
             for r in rows:
                 r["name"] = names.get(r["ip"], "")
-            self._json({"hours": hours, "devices": rows})
+            payload = {"hours": hours, "devices": rows}
+            _summary_cache[ck] = {"ts": time.time(), "data": payload}
+            self._json(payload)
             return
 
         if u.path == "/api/series":

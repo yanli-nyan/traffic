@@ -77,14 +77,21 @@ NFT_FILE = "/home/yanli/traffic/traffic.nft"
 
 
 def _cgroup_ok() -> bool:
-    """检查 sb:* 计数器是否还在增长（inode 变了就失效）。"""
+    """检查 nft 表与 cgroup 绑定是否有效。"""
     out = ""
     try:
-        out = subprocess.run(["nft","list","table","inet","traffic"],
-                             capture_output=True, text=True, timeout=10).stdout
+        r = subprocess.run(["nft","list","table","inet","traffic"],
+                           capture_output=True, text=True, timeout=10)
+        if r.returncode != 0:
+            # 表不存在（断电重启后常见）→ 需要重建
+            return False
+        out = r.stdout
     except Exception:
-        return True
-    # 规则里如果出现纯数字 cgroup（inode 形式），说明需要重载
+        return False
+    # 表存在但为空 → 需要重建
+    if "chain" not in out:
+        return False
+    # 规则里出现纯数字 cgroup（inode 形式）→ 需要重载
     import re as _re
     if _re.search(r"cgroupv2 level 2 \d+", out):
         return False
