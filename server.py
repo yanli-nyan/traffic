@@ -17,7 +17,7 @@ from urllib.parse import urlsplit, parse_qs
 
 DB_PATH = "/mnt/data/traffic/traffic.db"
 _summary_cache = {}
-SUMMARY_TTL = 60
+SUMMARY_TTL = 120
 HTML_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
 TZ = timezone(timedelta(hours=8))
 
@@ -344,7 +344,37 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
 
+def _warm_summary():
+    """后台预热 summary 缓存：避免缓存过期后的首次请求长时间等待。"""
+    import threading
+
+    def loop():
+        while True:
+            try:
+                for rng, hours, since in (
+                    ("today", 0, _today_start()),
+                    ("week", 0, _week_start()),
+                    ("", 24, int(time.time()) - 24 * 3600),
+                ):
+                    rows = query_db(
+                        "SELECT ip, SUM(up) AS up, SUM(down) AS down "
+                        "FROM traffic WHERE ts >= ? GROUP BY ip ORDER BY (SUM(up)+SUM(down)) DESC",
+                        (since,),
+                    )
+                    names = get_device_names()
+                    for r in rows:
+                        r["name"] = names.get(r["ip"], "")
+                    payload = {"hours": hours, "devices": rows}
+                    _summary_cache["%s:%d" % (rng, hours)] = {"ts": time.time(), "data": payload}
+            except Exception:
+                pass
+            time.sleep(45)
+
+    threading.Thread(target=loop, daemon=True).start()
+
+
 def run():
+    _warm_summary()
     ThreadingHTTPServer(("0.0.0.0", 8092), Handler).serve_forever()
 
 
